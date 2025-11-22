@@ -34,7 +34,7 @@ def play_board(board: chess.Board, total_time_left: float = None, increment: flo
     start_time = time.perf_counter()
     phase = calculate_game_phase(board)
 
-    if total_time_left and not using_movetime:
+    if total_time_left!=None and not using_movetime:
         if debug_play:
             logger.debug("using_movetime=False =>  Calculating move time based on game phase")
         if phase == PHASE_OPENING:
@@ -43,21 +43,15 @@ def play_board(board: chess.Board, total_time_left: float = None, increment: flo
             expected_moves_left = 30
         else:
             expected_moves_left = 20
-        move_time = (total_time_left / expected_moves_left) 
+        move_time = (total_time_left / expected_moves_left) -0.05  # Reserve a small buffer
         if increment:
             move_time += 0.95 * increment
             if debug_play:
                 logger.debug(f"Adding increment: {increment} to move time: {move_time}")
-        if debug_play:
-            logger.debug(f"Using expected moves left: {expected_moves_left}")
-            logger.debug(f"Current move_time set to {move_time}")
+            
         move_time = min(move_time, total_time_left * 0.6)
-        if debug_play:
-            logger.debug(f"Current move_time set to {move_time} after checking against total time left")
-        move_time = max(0.5, move_time)
-        if debug_play:
-            logger.debug(f"Final move_time set to {move_time} after making sure it's at least 0.5s")
-    elif total_time_left and using_movetime:
+        move_time = max(0.001, move_time)
+    elif total_time_left!=None and using_movetime:
         if debug_play:
             logger.debug("using_movetime=True =>  Using total time left as the move time")
         move_time = total_time_left
@@ -68,8 +62,7 @@ def play_board(board: chess.Board, total_time_left: float = None, increment: flo
     if debug_play:
         logger.debug(f"Using move time: {move_time:.2f}s")
 
-    depth = get_global_depth()
-    move, eval = find_best_move(board, depth=depth, time_budget=move_time)
+    move, eval = find_best_move(board, start_time=start_time, time_budget=move_time)
 
     think_time = time.perf_counter() - start_time
 
@@ -78,13 +71,13 @@ def play_board(board: chess.Board, total_time_left: float = None, increment: flo
 
 
 def play(fen: str, history: list[str], time_limit: float = None) -> str:
+    start_time = time.perf_counter()
 
     board = chess.Board()
     for move_uci in history:
         board.push_uci(move_uci)
     assert board.fen() == fen  # Should match the input if everything is consistent
 
-    start_time = time.perf_counter()
 
     if time_limit:
         phase = calculate_game_phase(board)
@@ -100,7 +93,7 @@ def play(fen: str, history: list[str], time_limit: float = None) -> str:
     else:
         move_time = 5.0  # Fallback default
 
-    move, eval = find_best_move(board, depth=10, move_time=move_time)
+    move, eval = find_best_move(board, start_time=start_time, time_budget=move_time)
 
     think_time = time.perf_counter() - start_time
 

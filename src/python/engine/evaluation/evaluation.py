@@ -462,32 +462,7 @@ def add_pawn_structure_bonus(board):
             white_pawn_structure += bonus
 
 
-            
-
-
-
-
-
-
-
-
-                
-                    
-
-
-        
-            
-
-            
-
-
-
-    
-
-    
-
-
-def evaluate_position(board):
+def evaluate_position(board, use_board_outcome=True):
     """
     Evaluate the position of the board for the given color.
     :param board: The chess board, currently uses the python chess board object
@@ -496,18 +471,18 @@ def evaluate_position(board):
     global debug_evaluation
     global last_logged_phase
     turn = board.turn
-    if debug_evaluation:
-        logger.debug(f"Evaluating position for {'white' if not turn else 'black'}")
-        logger.debug(f"Current board: \n{print_board_clean(board)}")
-        logger.debug(f"Current phase: {last_logged_phase}")
+    # if debug_evaluation:
+    #     logger.debug(f"Evaluating position for {'white' if not turn else 'black'}")
+    #     logger.debug(f"Current board: \n{print_board_clean(board)}")
+    #     logger.debug(f"Current phase: {last_logged_phase}")
         
-    if board.outcome():
+    if use_board_outcome and board.outcome():
         if board.is_checkmate():
-            if debug_evaluation:
-                try:
-                    logger.debug(f"Checkmate detected for moving player: {turn}, in position: \n{print_board_clean(board)} after player plays {board.peek()}")
-                except Exception as e:
-                    logger.error(f"Error while logging checkmate position: {e}")
+            # if debug_evaluation:
+            #     try:
+            #         logger.debug(f"Checkmate detected for moving player: {turn}, in position: \n{print_board_clean(board)} after player plays {board.peek()}")
+            #     except Exception as e:
+            #         logger.error(f"Error while logging checkmate position: {e}")
             return -CHECKMATE_BASE_SCORE
         else:
             return 0
@@ -522,12 +497,12 @@ def evaluate_position(board):
         if last_logged_phase == PHASE_ENDGAME:
             current_eval += endgame_incentives(board)
 
-        if debug_evaluation:
-            logger.debug(f"Current evaluation score: {current_eval if turn else -current_eval}")
-            logger.debug(f"Material evaluation score: {material_eval_score}")
-            logger.debug(f"Piece square table evaluation score: {PST_eval_score}")
-            if last_logged_phase == PHASE_ENDGAME:
-                logger.debug(f"Endgame evaluation score: {endgame_incentives(board)}")
-            logger.debug(f"Board state: \n{print_board_clean(board)}")
+        # if debug_evaluation:
+        #     logger.debug(f"Current evaluation score: {current_eval if turn else -current_eval}")
+        #     logger.debug(f"Material evaluation score: {material_eval_score}")
+        #     logger.debug(f"Piece square table evaluation score: {PST_eval_score}")
+        #     if last_logged_phase == PHASE_ENDGAME:
+        #         logger.debug(f"Endgame evaluation score: {endgame_incentives(board)}")
+        #     logger.debug(f"Board state: \n{print_board_clean(board)}")
         return current_eval if turn else -current_eval
     

@@ -70,14 +70,9 @@ def uci_loop():
                     binc = int(tokens[i + 1]) / 1000
 
             if movetime:
-                if board.fullmove_number > 2:
-                    total_time_left = movetime
-                    using_movetime = True
-                    increment = 0
-                else:
-                    total_time_left = movetime//40
-                    increment = 0
-                    using_movetime = True
+                using_movetime = True
+                total_time_left = movetime
+                increment = 0
             else:
                 using_movetime = False
                 if board.turn:

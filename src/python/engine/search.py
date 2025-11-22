@@ -79,7 +79,7 @@ def is_quiet(board):
     return True
 
 
-def quiescence_search(board, qDepth, alpha, beta):
+def quiescence_search(board, depth, alpha, beta):
     
     """
     Perform a quiescence search on the given board.
@@ -93,46 +93,33 @@ def quiescence_search(board, qDepth, alpha, beta):
     :param beta: The beta value for alpha-beta pruning
     :return: The best evaluation score of all possible moves
     """
-    max_eval = evaluate_position(board)
+    max_eval = evaluate_position(board, use_board_outcome=False)
 
-    if board.outcome() or qDepth == 0:
-        if max_eval == CHECKMATE_BASE_SCORE:
-            return CHECKMATE_BASE_SCORE + qDepth
-        elif max_eval == -CHECKMATE_BASE_SCORE:
-            return -CHECKMATE_BASE_SCORE - qDepth
+    if depth == 0 or board.outcome():
         return max_eval
-    elif (board.can_claim_threefold_repetition() or board.can_claim_fifty_moves()):
-        return 0
     if max_eval >= beta:
         return beta
     if max_eval > alpha:
         alpha = max_eval
 
-    local_positions_evaluated = 0
-    local_lines_pruned = 0
     for move in order_moves(board, quiescence=True):
-        local_positions_evaluated += 1
         board.push(move)
-        eval = -quiescence_search(board, qDepth - 1 , -beta, -alpha)
+        eval = -quiescence_search(board, depth - 1 , -beta, -alpha)
         board.pop()
-        if eval >= CHECKMATE_BASE_SCORE:
-                return eval
-        
         if eval > max_eval:
             max_eval = eval
         alpha = max(alpha, eval)
         if alpha >= beta:
-            local_lines_pruned += 1
             break 
-
-    update_total_counters(local_positions_evaluated, local_lines_pruned, reset_ply=False)
     return max_eval
         
 
 
 
 
-def negamax_alpha_beta(board, depth, alpha= -float('inf'), beta = float('inf'), remaining_time = None):
+VALID = True
+INVALID = False
+def negamax_alpha_beta(board, depth, max_depth, alpha= -float('inf'), beta = float('inf'), start_time = None, time_budget = None):
     """
     New Negamax alpha beta search function, using the python chess board object. This function is the old negamax function, 
     but changed to work with my new chess bot. It uses the python chess board object and the evaluate_position function.
@@ -143,76 +130,48 @@ def negamax_alpha_beta(board, depth, alpha= -float('inf'), beta = float('inf'), 
     :return: The evaluation score of the best move
     """
 
+    if start_time and time_budget:
+        elapsed_time = time.perf_counter() - start_time
+        if elapsed_time >= time_budget:
+            return 0, INVALID
     
     if board.outcome():
         eval = evaluate_position(board) 
         if eval == CHECKMATE_BASE_SCORE:
-            return CHECKMATE_BASE_SCORE + qDepth + depth
+            return CHECKMATE_BASE_SCORE - depth, VALID
         elif eval == -CHECKMATE_BASE_SCORE:
-            return -CHECKMATE_BASE_SCORE - qDepth - depth
-        return 0
+            return -CHECKMATE_BASE_SCORE + depth, VALID
+        return 0, VALID
     
     elif (board.can_claim_threefold_repetition() or board.can_claim_fifty_moves()):
-        return 0
+        return 0, VALID
     
-    elif depth == 0:
-        return quiescence_search(board, qDepth, alpha, beta)
+    elif depth >= max_depth:
+        return quiescence_search(board, 6, alpha, beta), VALID
     
     ordered_moves = order_moves(board)
     max_eval = -float('inf')
-    local_positions_evaluated = 0
-    local_lines_pruned = 0
-   
-
-    # if debug_search:
-    #     global_depth = get_global_depth()
-    #     if depth == global_depth -1 :
-    #         logger.debug(f"Evaluating position: \n{print_board_clean(board)}")
-    #         logger.debug(f"Depth: {depth}, Alpha: {alpha}, Beta: {beta}")
-    #         logger.debug(f"Legal moves: {[board.san(move) for move in ordered_moves]}")
-    
-    
-    start_time = time.perf_counter()
-            
     for move in ordered_moves:
-        if remaining_time:
-            elapsed_time = time.perf_counter() - start_time
-            if elapsed_time >= remaining_time:
-                if max_eval == -float('inf'):
-                    board.push(move)
-                    eval = -negamax_alpha_beta(board, depth - 1, -beta, -alpha)
-                    board.pop()
-                    max_eval = eval
-                    alpha = max(alpha, eval)
-                elif debug_search or debug_play:
-                    logger.debug(f"Stopping search inside negamax at depth {depth} due to time limit ({elapsed_time:.4f}s ≥ {remaining_time:.4f}s)")
-                break
-        local_positions_evaluated += 1
         board.push(move)
-        eval = -negamax_alpha_beta(board, depth - 1, -beta, -alpha)
+        eval, valid = negamax_alpha_beta(board, depth + 1, max_depth, -beta, -alpha, start_time, time_budget)
+        if valid == INVALID:
+            return 0, INVALID
+        eval = -eval
         board.pop()
-
-
-        if debug_search and depth == GLOBAL_DEPTH - 1:
-            logger.debug(f"Evaluated move {board.san(move)} to score {eval}")
         
         if eval >= CHECKMATE_BASE_SCORE:
-            update_total_counters(local_positions_evaluated, local_lines_pruned, reset_ply=False)
-            return eval
-
+            return eval, VALID
         
         if eval > max_eval:
             max_eval = eval
         alpha = max(alpha, eval)
         if alpha >= beta:
-            local_lines_pruned += 1
             break 
 
-    update_total_counters(local_positions_evaluated, local_lines_pruned, reset_ply=False)
-    return max_eval
+    return max_eval, VALID
   
 
-def find_best_move(board, depth, time_budget=None):
+def find_best_move(board, start_time=None, time_budget=None):
     """
     Find the best move in the given board.
 
@@ -226,120 +185,41 @@ def find_best_move(board, depth, time_budget=None):
     Returns:
         tuple: A tuple containing the best move (as a chess.Move object) and the evaluation of that move (as an integer).
     """
-    global debug_search
-    global debug_play 
-    if not board.legal_moves:
-        logger.info("No legal moves available.")
+
+    if not start_time:
+        start_time = time.perf_counter()
+    
+    scored_moves = [(move, 0) for move in board.legal_moves]
+    if len(scored_moves) == 0:
         return None, 0
 
-    best_move = None
-    local_positions_evaluated = 0
-    local_lines_pruned = 0
-    ordered_moves = order_moves(board)
-    previous_move_evals = None
-    calculate_game_phase(board)
-    # if time_budget:
-    #     if time_budget <= 9:
-    #         depth = 3
-    #         set_qDepth_restricted(False)
-    #         if debug_search or debug_play:
-    #             logger.debug(f"Time budget is {time_budget:.4f}s, setting depth to 3 and full quiescence search")
-    #     elif time_budget <= 4:
-    #         set_qDepth_restricted(False)
-    #         depth = 2
-    #         if debug_search or debug_play:
-    #             logger.debug(f"Time budget is {time_budget:.4f}s, setting depth to 2 and restricting quiescence search")
-    #     else:
-    #         set_qDepth_restricted(False)
-    #         if debug_search or debug_play:
-    #             logger.debug(f"Time budget is {time_budget:.4f}s, using full depth and full quiescence search")
-        
-
-    start_time = time.perf_counter()
-
-    for local_depth in range(1, depth + 1):
-        elapsed_time = time.perf_counter() - start_time
-        if time_budget and best_move and elapsed_time * 1.5 >= time_budget:
-            if debug_search or debug_play:
-                logger.debug(f"Stopped search after completing depth {local_depth - 1} since we're approaching the time limit ({elapsed_time:.4f}s ≥ {time_budget:.4f}s)")
-            break
-
-        if debug_search:
-            logger.debug(f"========================================= \nIterative deepening at depth {local_depth} \n=========================================")
-        
-        set_iterative_depth(local_depth)
-        
-
+    max_depth = 0
+    while True:
         max_eval = -float('inf')
+        best_move_idx = -1
         alpha = -float('inf')
         beta = float('inf')
-        current_move_evals = {}
 
-        if previous_move_evals:
-            ordered_moves = dict(sorted(previous_move_evals.items(), key=lambda item: item[1], reverse=True)).keys()
-        if debug_search:
-            logger.debug(f"Searching depth {local_depth}")
-            logger.debug(f"Current board: \n{print_board_clean(board)}")
-            logger.debug(f"Alpha: {alpha}, Beta: {beta}")
-            logger.debug(f" searching moves in order {[board.san(move) for move in ordered_moves]}")      
-        
-        total_moves = len(ordered_moves)
-        moves_searched = 0
-        for move in ordered_moves:
-            move_search_time = time.perf_counter()
-            elapsed_time = move_search_time - start_time
-            remaining_time = time_budget - elapsed_time if time_budget else None
-            moves_searched += 1
-
-            # Predict if continuing this depth will exceed budget by projecting current time usage
-            if time_budget and elapsed_time >= time_budget:
-                # Only bail early if we're bailing before ~80% of moves have been searched
-                if moves_searched / total_moves < 0.8: 
-                    if max_eval == -float('inf'):
-                        board.push(move)
-                        eval = -negamax_alpha_beta(board, local_depth - 1, -beta, -alpha, remaining_time = remaining_time)
-                        board.pop()
-                        max_eval = eval
-                        alpha = max(alpha, eval)
-                    if debug_search or debug_play:
-                        logger.debug(f"Stopping search during depth {local_depth} due to time limit ({elapsed_time:.4f}s ≥ {time_budget:.4f}s)")
-                    break
-
-            if debug_search:
-                logger.debug(f"Evaluating move: {board.san(move)}")
-
-            local_positions_evaluated += 1
-            board.push(move)
-            if board.is_checkmate():
-                board.pop()
-                return move, CHECKMATE_BASE_SCORE + qDepth + GLOBAL_DEPTH
-            eval = -negamax_alpha_beta(board, local_depth - 1, -beta, -alpha, remaining_time = remaining_time)
+        for move_idx in range(len(scored_moves)):
+            current_move = scored_moves[move_idx][0]
+            
+            board.push(current_move)
+            eval, valid = negamax_alpha_beta(board, 0, max_depth, -beta, -alpha, start_time, time_budget)
+            if valid == INVALID:
+                if best_move_idx == -1:
+                    return scored_moves[0]
+                return scored_moves[best_move_idx]
+            eval = -eval
             board.pop()
-            if eval >= CHECKMATE_BASE_SCORE:
-                return move, eval
-            current_move_evals[move] = eval
-            if debug_search:
-                move_search_time = time.perf_counter() - move_search_time
-                logger.debug(f"Move {board.san(move)} evaluated in {move_search_time:.4f} seconds")
-                logger.debug(f"Evaluated move {board.san(move)} to score {eval}")
-
+        
             if eval > max_eval:
                 max_eval = eval
-                best_move = move
-                
+                best_move_idx = move_idx
+
             alpha = max(alpha, eval)
-        previous_move_evals = current_move_evals
-        if debug_search:
-            logger.debug(f"Best move at depth {local_depth}: {board.san(best_move)} with evaluation {max_eval}")
-            
-    logger.info(f"Best move: {best_move}, Evaluation: {max_eval}")
-    update_total_counters(local_positions_evaluated, local_lines_pruned, reset_ply=True)
-
-    if debug_search or debug_play:
-        logger.debug(f"Search ended at depth {local_depth - 1 if elapsed_time >= time_budget else local_depth}")
-
-    
-    return best_move, max_eval
-
+            scored_moves[move_idx] = (current_move, eval)
+        
+        scored_moves.sort(key=lambda x: x[1], reverse=True)
+        max_depth += 1
 
 
