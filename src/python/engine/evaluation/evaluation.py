@@ -236,7 +236,7 @@ def check_if_pawn_is_connected_passer(color, pawn, same_color_passed_pawns, same
     Check if a pawn is a connected passer.
 
     A connected passer is a passed pawn that has a neighboring pawn on an adjacent file
-    that is also a passed pawn. This function checks for such a condition for a given pawn.
+    that is also a passed pawn. This function checks for such a condition for a given passed pawn.
 
     :param color: The color of the pawn being evaluated (chess.WHITE or chess.BLACK).
     :param pawn: The square index of the pawn being evaluated. It is assumed to be a passed pawn.
@@ -286,7 +286,33 @@ def check_if_pawn_is_connected_passer(color, pawn, same_color_passed_pawns, same
                     return True
                 
     else:
-        return False
+        if left_file_has_pawn:
+            if file - 1 in files_with_same_color_doubled_pawns:
+                for square in same_color_pawns:
+                    if chess.square_file(square) == file + 1:
+                        if chess.square_rank(square) < rank:
+                            if check_if_pawn_is_passed(chess.BLACK, square, same_color_furthest_back_pawn_position_by_file):
+                                return True
+                        elif square in same_color_passed_pawns:
+                            return True
+                          
+            else:
+                left_neighboring_pawn = same_color_furthest_back_pawn_position_by_file[file - 1]
+                if left_neighboring_pawn in same_color_passed_pawns:
+                    return True
+        if right_file_has_pawn:
+            if file + 1 in files_with_same_color_doubled_pawns:
+                for square in same_color_pawns:
+                    if chess.square_file(square) == file + 1:
+                        if chess.square_rank(square) < rank:
+                            if check_if_pawn_is_passed(chess.BLACK, square, same_color_furthest_back_pawn_position_by_file):
+                                return True
+                        elif square in same_color_passed_pawns:
+                            return True
+            else:
+                right_neighboring_pawn = same_color_furthest_back_pawn_position_by_file[file + 1]
+                if right_neighboring_pawn in same_color_passed_pawns:
+                    return True
         
             
 
@@ -295,17 +321,28 @@ def check_if_pawn_is_connected_passer(color, pawn, same_color_passed_pawns, same
         
         
 
-def add_pawn_structure_bonus(board):
+def add_pawn_structure_bonus(board: chess.Board) -> int:
     """
-    TODO:
-    Add bonus for passed pawns
-    Add bonus for connected passed pawns
-    Implenented:
-    Add bonus for pawn chains
-    Add penalty for backward pawns
-    Add penalty for isolated pawns
-    Add penalty for doubled pawns
-    Add penalty for pawn islands
+    Evaluate the pawn structure of a given board position. This includes:
+    - Doubled pawns
+    - Isolated pawns
+    - Pawn islands
+    - Backward pawns
+    - Pawn chains
+    - Passed pawns and connected passers
+    - Protected passers
+    The score is calculated with the given weights:
+    - Doubled pawns: 20
+    - Isolated pawns: 15
+    - Pawn islands: 10
+    - Backward pawns: 20
+    - Pawn chains: 10 (base) + 5 (head)
+    - Passed pawns: 50 - rank (in endgame phase), 37.5 - rank (otherwise)
+    - Connected passers: 2 * bonus
+    - Protected passers: 1.5 * bonus
+
+    :param board: The board position to be evaluated.
+    :return: A score representing the evaluation of the pawn structure.
     """
 
     # Initialize penalties
@@ -460,6 +497,109 @@ def add_pawn_structure_bonus(board):
             if game_phase != PHASE_ENDGAME:
                 bonus *= 0.75
             white_pawn_structure += bonus
+
+        for pawn in black_pawns:
+            # Check for doubled pawns 
+            file = chess.square_file(pawn)
+            rank = chess.square_rank(pawn)  
+            if black_furthest_back_pawn_positions_by_file[file] != rank:
+                black_pawn_structure += DOUBLED_PAWN_PENALTY
+                files_with_doubled_black_pawns.add(file)
+            
+            #Check for isolated pawns and pawn islands
+            if file == 0:
+                if black_furthest_back_pawn_positions_by_file[1] == 0:
+                    black_pawn_structure += ISOLATED_PAWN_PENALTY
+                    black_pawn_structure += PAWN_ISLAND_PENALTY
+            elif file == 7:
+                if black_furthest_back_pawn_positions_by_file[6] == 0:
+                    black_pawn_structure += ISOLATED_PAWN_PENALTY
+                    black_pawn_structure += PAWN_ISLAND_PENALTY
+            else:
+                left_file_has_pawn = (black_furthest_back_pawn_positions_by_file[file - 1] == 8)
+                right_file_has_pawn = (black_furthest_back_pawn_positions_by_file[file + 1] == 8)
+                if left_file_has_pawn and right_file_has_pawn:
+                    black_pawn_structure += ISOLATED_PAWN_PENALTY
+                    black_pawn_structure += PAWN_ISLAND_PENALTY
+                elif left_file_has_pawn:
+                    black_pawn_structure += PAWN_ISLAND_PENALTY
+
+            # Check for backward pawns
+        can_be_protected = False
+        if file == 0:
+            if black_furthest_back_pawn_positions_by_file[1] <= rank:
+                can_be_protected = True
+        elif file == 7:
+            if black_furthest_back_pawn_positions_by_file[6] <= rank:
+                can_be_protected = True
+        else:
+            if black_furthest_back_pawn_positions_by_file[file - 1] <= rank or black_furthest_back_pawn_positions_by_file[file + 1] <= rank:
+                can_be_protected = True
+        if can_be_protected:
+            #if square in front of pawn is protected by an enemy pawn
+            if pawn + 8 in squares_protected_by_black_pawns:
+                #if any enemy pawns are in front of the pawn
+                if black_furthest_back_pawn_positions_by_file[file] > rank:
+                    black_pawn_structure += BACKWARD_PAWN_PENALTY
+
+        # Check for pawn chains
+        is_protected = False
+        if file == 0:
+            if pawn - 7 in black_pawns:
+                is_protected = True
+                protected_black_pawns.add(pawn)
+                black_pawn_structure += PAWN_CHAIN_BASE_BONUS
+                if pawn - 7 in protected_black_pawns:
+                    black_pawn_structure += PAWN_CHAIN_HEAD_BONUS
+                
+        elif file == 7:
+            if pawn - 9 in black_pawns:
+                is_protected = True
+                protected_black_pawns.add(pawn)
+                black_pawn_structure += PAWN_CHAIN_BASE_BONUS
+                if pawn - 9 in protected_black_pawns:
+                    black_pawn_structure += PAWN_CHAIN_HEAD_BONUS
+        else:
+            if pawn - 9 in black_pawns:
+                is_protected = True
+                protected_black_pawns.add(pawn)
+                black_pawn_structure += PAWN_CHAIN_BASE_BONUS
+                if pawn - 9 in protected_black_pawns:
+                    black_pawn_structure += PAWN_CHAIN_HEAD_BONUS
+
+            if pawn - 7 in black_pawns:
+                is_protected = True
+                protected_black_pawns.add(pawn)
+                black_pawn_structure += PAWN_CHAIN_BASE_BONUS
+                if pawn - 7 in protected_black_pawns:
+                    black_pawn_structure += PAWN_CHAIN_HEAD_BONUS
+
+        # Check for passed pawns
+        if check_if_pawn_is_passed(pawn, black_furthest_back_pawn_positions_by_file, black_furthest_back_pawn_positions_by_file):
+            passed_black_pawns.add(pawn)
+            # Check if pawn is protected passer 
+            if is_protected:
+                protected_passed_black_pawns.add(pawn)
+        
+        
+        # Check if pawn is connected passer
+        if check_if_pawn_is_connected_passer(chess.black, pawn, passed_black_pawns, black_furthest_back_pawn_positions_by_file, right_file_has_pawn, left_file_has_pawn, files_with_doubled_black_pawns, black_pawns):
+            connected_passed_black_pawns.add(pawn)
+
+        for pawn in passed_black_pawns:
+            rank = chess.square_rank(pawn)
+            bonus = PASSED_PAWN_BONUS_BY_RANK[rank]
+            
+            if pawn in protected_passed_black_pawns and pawn in connected_passed_black_pawns:
+                bonus *= 2.5
+            elif pawn in protected_passed_black_pawns:
+                bonus *= 1.5
+            elif pawn in connected_passed_black_pawns:
+                bonus *= 2
+            if game_phase != PHASE_ENDGAME:
+                bonus *= 0.75
+            black_pawn_structure += bonus
+
 
 
             
