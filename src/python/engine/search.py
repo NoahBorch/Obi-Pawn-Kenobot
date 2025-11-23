@@ -26,57 +26,51 @@ debug_play = get_debug_config("play")
 
 
 
-def order_moves(board, quiescence=False):
-    all_moves = list(board.legal_moves)
+def order_moves(board):
     check_bonus = 100
-    # Sort moves by their type
-    checkmates = []
     promotions = []
     captures = []
     checks = []
     non_captures = []
-    for move in all_moves:
-        # board.push(move)
-        # if board.is_checkmate():
-        #     checkmates.append(move)
-        # board.pop()
+    for move in board.legal_moves:
         if move.promotion:
             promotions.append(move)
         elif board.gives_check(move):
             board.push(move)
             if board.is_checkmate():
-                checkmates.append(move)
                 board.pop()
-                return checkmates
+                return [move]
             else: checks.append(move)
             board.pop()
         elif board.is_capture(move):
             captures.append(move)
         else:
             non_captures.append(move)
-        
-    if debug_move_ordering and checkmates: 
-        logger.debug(f"Found {len(checkmates)} checkmate move(s): {checkmates}")
 
     if debug_move_ordering:
         logger.debug(f"Ordering moves: {len(promotions)} promotions, {len(captures)} captures, {len(checks)} checks, {len(non_captures)} non-captures")
         logger.debug(f"Promotions: {len(promotions)}, Captures: {len(captures)}, Checks: {len(checks)}, Non-captures: {len(non_captures)}")
         logger.debug(f"All captures: {captures}")
 
-    #Sort captures by MVV - LVA
-    captures.sort(key=lambda x: MVV_LVA(board, x) + add_check_bonus(board,x,check_bonus), reverse=True)
-    
-    if quiescence:
-        return checkmates + promotions + captures + checks 
-    return checkmates + promotions + captures + checks + non_captures
 
-        
-def is_quiet(board):
-    #NO LONGER USED
+    captures.sort(key=lambda x: MVV_LVA(board, x) + add_check_bonus(board,x,check_bonus), reverse=True)
+    return promotions + captures + checks + non_captures
+
+def order_moves_quiescence(board):
+    #check_bonus = 100
+    #promotions = []
+    captures = []
+    #checks = []
     for move in board.legal_moves:
-        if board.is_capture(move) or board.gives_check(move) or move.promotion:
-            return False
-    return True
+        # if move.promotion:
+        #     promotions.append(move)
+        # elif board.gives_check(move):
+        #     checks.append(move)
+        if board.is_capture(move):
+            captures.append(move)
+        
+    captures.sort(key=lambda x: MVV_LVA(board, x), reverse=True)# + add_check_bonus(board,x,check_bonus), reverse=True)
+    return captures 
 
 
 def quiescence_search(board, depth, alpha, beta):
@@ -102,7 +96,7 @@ def quiescence_search(board, depth, alpha, beta):
     if max_eval > alpha:
         alpha = max_eval
 
-    for move in order_moves(board, quiescence=True):
+    for move in order_moves_quiescence(board):
         board.push(move)
         eval = -quiescence_search(board, depth - 1 , -beta, -alpha)
         board.pop()
@@ -144,7 +138,11 @@ def negamax_alpha_beta(board, depth, max_depth, alpha= -float('inf'), beta = flo
         return 0, VALID
     elif (board.can_claim_threefold_repetition() or board.can_claim_fifty_moves()):
         return 0, VALID
-    elif depth >= max_depth:
+    
+    if board.is_check():
+        max_depth += 1
+    
+    if depth >= max_depth:
         return quiescence_search(board, 6, alpha, beta), VALID
     
     ordered_moves = order_moves(board)
