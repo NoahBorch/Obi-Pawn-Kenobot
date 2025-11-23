@@ -14,7 +14,7 @@ from engine.search import find_best_move
 from utils.log import logger
 from utils.debug_config import get_debug_config
 from utils.config import get_global_depth
-from utils.game_phase import calculate_game_phase, get_last_logged_phase, PHASE_ENDGAME, PHASE_MIDGAME, PHASE_OPENING
+from utils.game_phase import calculate_game_phase, PHASE_ENDGAME, PHASE_MIDGAME, PHASE_OPENING
 
 debug_play = get_debug_config("play")
 

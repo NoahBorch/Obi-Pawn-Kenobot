@@ -11,7 +11,7 @@ sys.path.insert(0, str(project_root))
 from utils.log import logger
 from utils.debug_config import get_debug_config
 from utils.constants import CHECKMATE_BASE_SCORE, PHASE_OPENING, PHASE_MIDGAME, PHASE_ENDGAME, PIECE_VALUES, PIECE_TYPE_NAMES, PASSED_PAWN_BONUS_BY_RANK
-from utils.game_phase import calculate_game_phase, get_last_logged_phase
+from utils.game_phase import calculate_game_phase
 from engine.evaluation.PSTs import get_piece_square_tables_by_phase
 from ui.terminal_prints import print_board_clean
 
@@ -20,8 +20,6 @@ from ui.terminal_prints import print_board_clean
 debug_evaluation = get_debug_config("evaluation")
 debug_game_phase = get_debug_config("game_phase")
 debug_PST = get_debug_config("PST")
-last_logged_phase =  PHASE_OPENING
-
 
 
 piece_value = PIECE_VALUES
@@ -36,17 +34,6 @@ piece_type_names = {
     chess.QUEEN: "Queen",
     chess.KING: "King"
 }
-
-def set_last_logged_phase(phase):
-    """
-    Set the last logged phase of the game.
-    :param phase: The phase to set.
-    """
-    global last_logged_phase
-    last_logged_phase = phase
-    if debug_evaluation or debug_game_phase:
-        logger.debug(f"Game phase set to: {phase}")
-
 
 def MVV_LVA(board, move):
     """
@@ -94,25 +81,14 @@ def add_check_bonus(board, move, check_bonus=20):
 
 
 def count_material(board):
-    white_material_score = 0
-    black_material_score = 0
-    white_pawn_material_score = 0
-    black_pawn_material_score = 0
+    score = 0
     for square, piece in board.piece_map().items():
         if piece.color:
-            white_material_score += piece_value[piece.piece_type]
-            if piece.piece_type == chess.PAWN:
-                white_pawn_material_score += 100
+            score += piece_value[piece.piece_type]
         else:
-            black_material_score += piece_value[piece.piece_type]
-            if piece.piece_type == chess.PAWN:
-                black_pawn_material_score += 100
-    if debug_evaluation:
-        logger.debug(f"material count score: {white_material_score - black_material_score}")
-        logger.debug(f"white material no pawns score: {white_material_score-white_pawn_material_score}")
-        logger.debug(f"black material no pawns score: {black_material_score-black_pawn_material_score}")
-  
-    return (white_material_score - black_material_score), (white_material_score-white_pawn_material_score), (black_material_score-black_pawn_material_score)
+            score -= piece_value[piece.piece_type]
+    return score
+
 
 def count_material_no_pawns(board):
     """
@@ -148,7 +124,7 @@ def count_opponents_material_no_pawns(board):
 
 
 
-def add_piece_square_table_bonuses(board):
+def add_piece_square_table_bonuses(board, phase):
     """
     Add bonuses for piece-square tables.
     :param board: The chess board, currently uses the python chess board object
@@ -159,41 +135,35 @@ def add_piece_square_table_bonuses(board):
     all_pieces = board.piece_map().items()
     current_eval = 0
 
-    phase = get_last_logged_phase()
-    
     PIECE_SQUARE_TABLES = get_piece_square_tables_by_phase(phase)
 
-    if debug_PST:
-        white_piece_scores = {}
-        black_piece_scores = {}
-        piece_scores_by_square = [0]*64
+    # if debug_PST:
+    #     white_piece_scores = {}
+    #     black_piece_scores = {}
+    #     piece_scores_by_square = [0]*64
        
-
-
     for square, piece in all_pieces:
         if piece.color:
             current_eval += PIECE_SQUARE_TABLES[piece.piece_type][square]
-            if debug_PST:
-                score = PIECE_SQUARE_TABLES[piece.piece_type][square]
-                white_piece_scores[piece_type_names[piece.piece_type]] = white_piece_scores.get(piece_type_names[piece.piece_type], 0) + score
-                piece_scores_by_square[square] += score
+            # if debug_PST:
+            #     score = PIECE_SQUARE_TABLES[piece.piece_type][square]
+            #     white_piece_scores[piece_type_names[piece.piece_type]] = white_piece_scores.get(piece_type_names[piece.piece_type], 0) + score
+            #     piece_scores_by_square[square] += score
 
         else:
-            if debug_PST:
-                score = PIECE_SQUARE_TABLES[piece.piece_type][chess.square_mirror(square)]
-                black_piece_scores[piece_type_names[piece.piece_type]] = black_piece_scores.get(piece_type_names[piece.piece_type], 0) + score
-                piece_scores_by_square[square] -= score
+            # if debug_PST:
+            #     score = PIECE_SQUARE_TABLES[piece.piece_type][chess.square_mirror(square)]
+            #     black_piece_scores[piece_type_names[piece.piece_type]] = black_piece_scores.get(piece_type_names[piece.piece_type], 0) + score
+            #     piece_scores_by_square[square] -= score
             current_eval -= PIECE_SQUARE_TABLES[piece.piece_type][chess.square_mirror(square)]
                 
-    if debug_PST:
-        logger.debug(f"Current PST score: {current_eval}")
-        logger.debug(f"White piece scores: {white_piece_scores}")
-        logger.debug(f"Black piece scores: {black_piece_scores}")
-        for i in range(8, 0, -1):
-            row = " ".join(f"{piece_scores_by_square[j + (i - 1) * 8]:>4}" for j in range(8))
-            logger.debug(f"row {i}: {row}")
-            
-
+    # if debug_PST:
+    #     logger.debug(f"Current PST score: {current_eval}")
+    #     logger.debug(f"White piece scores: {white_piece_scores}")
+    #     logger.debug(f"Black piece scores: {black_piece_scores}")
+    #     for i in range(8, 0, -1):
+    #         row = " ".join(f"{piece_scores_by_square[j + (i - 1) * 8]:>4}" for j in range(8))
+    #         logger.debug(f"row {i}: {row}")
     return current_eval
 
 def endgame_incentives(board):
@@ -468,41 +438,18 @@ def evaluate_position(board, use_board_outcome=True):
     :param board: The chess board, currently uses the python chess board object
     :return: A score representing the evaluation of the position.
     """
-    global debug_evaluation
-    global last_logged_phase
-    turn = board.turn
-    # if debug_evaluation:
-    #     logger.debug(f"Evaluating position for {'white' if not turn else 'black'}")
-    #     logger.debug(f"Current board: \n{print_board_clean(board)}")
-    #     logger.debug(f"Current phase: {last_logged_phase}")
-        
     if use_board_outcome and board.outcome():
         if board.is_checkmate():
-            # if debug_evaluation:
-            #     try:
-            #         logger.debug(f"Checkmate detected for moving player: {turn}, in position: \n{print_board_clean(board)} after player plays {board.peek()}")
-            #     except Exception as e:
-            #         logger.error(f"Error while logging checkmate position: {e}")
             return -CHECKMATE_BASE_SCORE
         else:
             return 0
     else:
-        current_eval = 0
-        material_eval_score, white_material_count_no_pawns, black_material_count_no_pawns = count_material(board)
-        current_eval += material_eval_score
-        PST_eval_score = add_piece_square_table_bonuses(board)
+        phase = calculate_game_phase(board)
+        current_eval = count_material(board)
+        current_eval += add_piece_square_table_bonuses(board, phase)
 
-        current_eval += PST_eval_score
-
-        if last_logged_phase == PHASE_ENDGAME:
+        if phase == PHASE_ENDGAME:
             current_eval += endgame_incentives(board)
-
-        # if debug_evaluation:
-        #     logger.debug(f"Current evaluation score: {current_eval if turn else -current_eval}")
-        #     logger.debug(f"Material evaluation score: {material_eval_score}")
-        #     logger.debug(f"Piece square table evaluation score: {PST_eval_score}")
-        #     if last_logged_phase == PHASE_ENDGAME:
-        #         logger.debug(f"Endgame evaluation score: {endgame_incentives(board)}")
-        #     logger.debug(f"Board state: \n{print_board_clean(board)}")
-        return current_eval if turn else -current_eval
+            
+        return current_eval if board.turn else -current_eval
     

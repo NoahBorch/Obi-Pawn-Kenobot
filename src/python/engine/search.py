@@ -3,13 +3,13 @@
 import time
 import chess
 
-from engine.evaluation.evaluation import evaluate_position, MVV_LVA, add_check_bonus, CHECKMATE_BASE_SCORE, set_last_logged_phase
+from engine.evaluation.evaluation import evaluate_position, MVV_LVA, add_check_bonus, CHECKMATE_BASE_SCORE
 from ui.terminal_prints import print_board_clean
 from utils.counters import update_total_counters
 from utils.log import logger
 from utils.debug_config import debug_config, get_debug_config
 from utils.config import get_global_depth, set_global_depth, get_iterative_deepening, get_iterative_depth, set_iterative_depth, get_qDepth, set_qDepth_restricted, set_qDepth_removed
-from utils.game_phase import calculate_game_phase, get_last_logged_phase
+from utils.game_phase import calculate_game_phase
 
 
 GLOBAL_DEPTH = get_global_depth()
@@ -142,10 +142,8 @@ def negamax_alpha_beta(board, depth, max_depth, alpha= -float('inf'), beta = flo
         elif eval == -CHECKMATE_BASE_SCORE:
             return -CHECKMATE_BASE_SCORE + depth, VALID
         return 0, VALID
-    
     elif (board.can_claim_threefold_repetition() or board.can_claim_fifty_moves()):
         return 0, VALID
-    
     elif depth >= max_depth:
         return quiescence_search(board, 6, alpha, beta), VALID
     

@@ -12,8 +12,6 @@ piece_value = PIECE_VALUES
 
 
 
-# The last logged phase of the game.
-last_logged_phase = PHASE_OPENING
 
 def count_opponents_material_no_pawns(board):
     """
@@ -29,32 +27,7 @@ def count_opponents_material_no_pawns(board):
             opponents_material_score += piece_value[piece.piece_type]
     return opponents_material_score
 
-
-def set_last_logged_phase(phase: str) -> None:
-    """
-    Set the last logged phase of the game.
-    
-    Parameters:
-        phase: str - The phase to set.
-    """
-    global last_logged_phase
-    last_logged_phase = phase
-
-    if debug_game_phase:
-        logger.debug(f"Game phase set to: {phase}")
-
-def get_last_logged_phase() -> str:
-    """
-    Get the last logged phase of the game.
-    
-    Returns:
-        str: The last logged phase.
-    """
-    global last_logged_phase
-    return last_logged_phase
-
-
-def calculate_game_phase(board: chess.Board, opponent_material_without_pawns = None) -> str:
+def calculate_game_phase(board: chess.Board) -> str:
     """
     Calculate the game phase based on the current board state.
     
@@ -65,8 +38,7 @@ def calculate_game_phase(board: chess.Board, opponent_material_without_pawns = N
         str: One of 'opening', 'midgame', or 'endgame'
     """
 
-    if opponent_material_without_pawns is None:
-        opponent_material_without_pawns = count_opponents_material_no_pawns(board)
+    opponent_material_without_pawns = count_opponents_material_no_pawns(board)
 
 
     if opponent_material_without_pawns <= 1300:
@@ -75,11 +47,6 @@ def calculate_game_phase(board: chess.Board, opponent_material_without_pawns = N
         phase = PHASE_OPENING
     else:
         phase = PHASE_MIDGAME
-
-    global last_logged_phase
-    if phase != last_logged_phase:
-        logger.info(f"Game phase changed to: {phase}")
-        last_logged_phase = phase
 
     return phase
 
